@@ -332,10 +332,20 @@ input[type="file"] { min-height: auto; padding: 8px; }
 .school-meta { color: var(--muted); font-size: .78rem; }
 .school-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .school-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-.school-info div { min-width: 0; padding: 9px 10px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); }
-.school-info b, .school-info span { display: block; }
+.school-info > div { min-width: 0; padding: 9px 10px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); }
+.school-info b { display: block; }
+.school-value { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; }
 .school-info b { margin-bottom: 1px; color: var(--muted); font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; }
-.school-info span { overflow: hidden; font-size: .78rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.school-value > span:not(.phone-value) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+.contact-menu { position: relative; flex: none; }
+.contact-menu summary { list-style: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--blue); color: #fff; cursor: pointer; font-size: .85rem; }
+.contact-menu summary::-webkit-details-marker { display: none; }
+.contact-pop { position: absolute; inset-inline-start: 0; top: 34px; z-index: 20; display: grid; gap: 4px; min-width: 180px; padding: 6px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-raised); }
+.contact-pop a { padding: 8px 10px; border-radius: var(--radius-sm); color: var(--text); font-size: .8rem; font-weight: 700; text-decoration: none; }
+.contact-pop a:hover { background: var(--surface-raised); }
+.home-upcoming { grid-column: 1 / -1; }
+.task-note { display: block; margin-top: 3px; color: var(--muted); font-size: .74rem; font-weight: 500; white-space: normal; }
 
 /* ── CALENDAR ─────────────────────────────────── */
 .calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
