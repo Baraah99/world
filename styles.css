@@ -334,19 +334,19 @@ input[type="file"] { min-height: auto; padding: 8px; }
 .school-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .school-info > div { min-width: 0; padding: 9px 10px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); }
 .school-info b { display: block; }
-.school-value { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; }
+.school-value { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; }
 .school-info b { margin-bottom: 1px; color: var(--muted); font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; }
 .school-value > span:not(.phone-value) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
-.contact-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.contact-link { min-height: 30px; text-decoration: none; }
-.contact-link.wa { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: var(--green-soft); }
-.school-kind { color: var(--blue); font-size: .98rem; font-weight: 800; margin-top: 2px; }
+.contact-btn { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; text-decoration: none; font-size: .95rem; }
+.contact-btn.wa { background: #25d366; }
+.contact-btn:hover { opacity: .9; }
 .activity-row { padding: 12px 4px; border-bottom: 1px solid var(--line); }
 .activity-row:last-child { border-bottom: 0; }
 .activity-title { font-size: 1.02rem; font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
 .activity-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); font-size: .92rem; font-weight: 600; }
 .school-value > span:not(.phone-value) { font-size: .88rem; }
+.home-upcoming { grid-column: 1 / -1; }
 .task-note { display: block; margin-top: 3px; color: var(--muted); font-size: .74rem; font-weight: 500; white-space: normal; }
 
 /* ── CALENDAR ─────────────────────────────────── */
