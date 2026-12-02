@@ -121,11 +121,26 @@
   const state = {
     view: 'home',
     day: ymd(new Date()), selectedDate: ymd(new Date()), calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-    calendarMode: 'month', eventFilter: { query: '', stage: '', paid: '', provider: '', country: '' }, paymentFilter: { query: '', state: '', country: '' }, docFilter: { query: '', type: '', country: '' }, reportFilter: { year: '', month: '', date: '', paid: '' }, mediaEventId: '', mediaFilter: { query: '', stage: '', country: '', provider: '' },
-    modal: null, mobileMore: false, schoolFilter: { query: '', stage: '', paid: '' },
+    calendarMode: 'month', eventFilter: { query: '', stage: '', paid: '', provider: '', country: '' }, paymentFilter: { query: '', state: '', country: '' }, paymentSort: 'newest', reportSort: 'newest', docFilter: { query: '', type: '', country: '' }, reportFilter: { year: '', month: '', date: '', paid: '' }, mediaEventId: '', mediaFilter: { query: '', stage: '', country: '', provider: '' },
+    modal: null, mobileMore: false, schoolFilter: { query: '', stage: '', paid: '' }, schoolSort: 'alpha', eventSort: 'date',
+    schoolPage: 0, eventPage: 0, paymentPage: 0, docPage: 0, reportPage: 0,
   };
+  const PAGE_SIZE = 10;
 
   function t(key) { return copy[data.settings.lang]?.[key] || copy.ar[key] || key; }
+
+  function paginate(items, page, pageKey) {
+    const total = items.length;
+    const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
+    const safePage = Math.max(0, Math.min(page, totalPages - 1));
+    if (state[pageKey] !== safePage) state[pageKey] = safePage;
+    const slice = items.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    const isAr = data.settings.lang !== 'en';
+    const prev = isAr ? '→' : '←';
+    const next = isAr ? '←' : '→';
+    const pagerHtml = totalPages <= 1 ? '' : `<div class="pager" data-pager="${pageKey}"><button class="btn compact secondary" data-action="page-prev" data-key="${pageKey}" ${safePage === 0 ? 'disabled' : ''}>${prev}</button><span class="pager-info">${safePage + 1} / ${totalPages}</span><button class="btn compact secondary" data-action="page-next" data-key="${pageKey}" data-total="${totalPages}" ${safePage >= totalPages - 1 ? 'disabled' : ''}>${next}</button></div>`;
+    return { slice, pagerHtml };
+  }
   function esc(value = '') { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char])); }
   function id(prefix = 'id') { return `${prefix}-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`; }
   function pad(value) { return String(value).padStart(2, '0'); }
@@ -260,7 +275,7 @@
     return `
       <div class="page-head"><div><h1>${esc(t('routine'))} 📆</h1></div><div class="head-actions"><button class="btn" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button></div></div>
       <div class="date-pager daily-date-pager"><button class="day-arrow" data-action="day-shift" data-step="-1" aria-label="${esc(t('prev'))}">→</button><div><h2>⏱️ ${esc(t('today'))}</h2><p class="page-subtitle">${esc(dateLong(date))}</p></div><button class="day-arrow" data-action="day-shift" data-step="1" aria-label="${esc(t('next'))}">←</button></div>
-      <section class="daily-three">
+      <section class="daily-stack">
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('routine'))}</h2><span class="tag">⏱️</span></div><div class="daily-schedule">${dayEvents.length ? dayEvents.map((event) => { const school = schoolFor(event); return `<div class="daily-schedule-item"><span class="daily-dot">•</span><span class="daily-time">${esc(event.time || '—')}</span><div><span>${event.simpleEvent ? esc(eventName(event)) : activityParts(event, false).title}</span>${event.simpleEvent ? '' : `<div class="activity-meta">${activityParts(event).meta}</div>`}</div></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('quickActions'))}</h2></div><div class="action-row"><button class="btn" data-action="open-event" data-date="${date}">${esc(t('quickAddLecture'))}</button><button class="btn secondary" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button><button class="btn secondary" data-action="toggle-shower" data-date="${date}">${esc(showerToday ? t('postponeShower') : t('markShower'))} 💦</button></div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('dailyNotes'))}</h2></div><form data-form="notes" data-date="${date}"><textarea name="notes" placeholder="${esc(t('notes'))}">${esc(data.notes[date] || '')}</textarea><div class="form-actions"><button class="btn" type="submit">${esc(t('saveNotes'))}</button></div></form></div>
@@ -269,12 +284,75 @@
 
   function calendarPage() {
     const selected = state.selectedDate;
-    const selectedEvents = showEventsFor(selected);
+    const year = state.calendarMonth.getFullYear();
+    const month = state.calendarMonth.getMonth();
+    const monthLabel = new Date(year, month, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+    const arabic = data.settings.lang === 'ar';
     return `
-      <div class="page-head"><div><h1>${esc(t('calendar'))} 🗓️</h1></div></div>
-      <div class="calendar-toolbar"><div class="action-row"><button class="day-arrow" data-action="month-shift" data-step="-1" aria-label="${esc(t('prev'))}">→</button>${monthYearPicker()}<button class="day-arrow" data-action="month-shift" data-step="1" aria-label="${esc(t('next'))}">←</button></div><div class="segment"><button class="${state.calendarMode === 'month' ? 'active' : ''}" data-action="calendar-mode" data-mode="month">${esc(t('month'))}</button><button class="${state.calendarMode === 'week' ? 'active' : ''}" data-action="calendar-mode" data-mode="week">${esc(t('week'))}</button></div></div>
+      <div class="gcal-page-header">
+        <div class="gcal-nav">
+          <button class="gcal-today-btn" data-action="select-date" data-date="${today()}">${arabic ? 'اليوم' : 'Today'}</button>
+          <div class="gcal-nav-arrows">
+            <button class="gcal-arrow" data-action="month-shift" data-step="-1" aria-label="${esc(t('prev'))}">‹</button>
+            <button class="gcal-arrow" data-action="month-shift" data-step="1" aria-label="${esc(t('next'))}">›</button>
+          </div>
+          <h2 class="gcal-month-title">${esc(monthLabel)}</h2>
+        </div>
+        <div class="gcal-view-toggle">
+          <div class="segment">
+            <button class="${state.calendarMode === 'month' ? 'active' : ''}" data-action="calendar-mode" data-mode="month">${esc(t('month'))}</button>
+            <button class="${state.calendarMode === 'week' ? 'active' : ''}" data-action="calendar-mode" data-mode="week">${esc(t('week'))}</button>
+          </div>
+          <button class="btn compact" data-action="open-event" data-date="${selected}">＋ ${arabic ? 'محاضرة' : 'Lecture'}</button>
+        </div>
+      </div>
       ${state.calendarMode === 'month' ? monthGrid() : weekGrid()}
-      <section class="card card-pad calendar-detail"><div class="section-title"><div><h2>${esc(t('selectedDay'))}</h2><p class="page-subtitle">${esc(dateLong(selected))}</p></div></div><div class="inline-actions" style="margin-bottom:12px"><button class="btn compact secondary" data-action="toggle-shower" data-date="${selected}">${esc(isShowerDay(selected) ? 'تأجيل الحمام 💦' : 'اجعل الحمام اليوم 💦')}</button><button class="btn compact" data-action="open-event" data-date="${selected}">${esc(t('quickAddLecture'))}</button><button class="btn compact secondary" data-action="open-simple-event" data-date="${selected}">${esc(t('newSimpleEvent'))}</button></div><div class="timeline">${selectedEvents.length ? selectedEvents.map((event) => { const school = schoolFor(event); return `<div class="timeline-item"><div class="timeline-time">${esc(event.time || '—')}</div><div class="timeline-body"><div class="timeline-title">${esc(eventName(event))}</div>${event.simpleEvent ? '' : `<div class="timeline-meta">${school ? `<span>🏫 ${esc(school.name)}</span>` : ''} ${school?.country || school?.town ? `<span>📍 ${esc(school.country || school.town)}</span>` : ''} <span>📚 ${esc(t(event.stage || 'elementary'))}</span>  <span>📋 ${esc(typeLabel(event.type))}</span></div>`}</div><button class="btn compact secondary" data-action="open-event" data-id="${event.id}" data-date="${event.date}">✎ ${esc(t('edit'))}</button></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></section>`;
+      <div class="gcal-day-panel card">
+        <div class="gcal-day-panel-head">
+          <div>
+            <div class="gcal-day-panel-date">${esc(dateLong(selected, { weekday: 'long' }))}</div>
+            <div class="gcal-day-panel-full">${esc(dateLong(selected, { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+          </div>
+          <div class="gcal-day-panel-actions">
+            <button class="btn compact secondary" data-action="toggle-shower" data-date="${selected}">${isShowerDay(selected) ? '💦 تأجيل' : '💦 اجعله حمام'}</button>
+            <button class="btn compact secondary" data-action="open-simple-event" data-date="${selected}">＋ ${esc(t('newSimpleEvent'))}</button>
+          </div>
+        </div>
+        <div class="gcal-timeline">${dayItems(selected).length ? dayItems(selected).map((item) => {
+          if (item.kind === 'routine') {
+            return `<div class="gcal-tl-row gcal-tl-routine">
+              <div class="gcal-tl-time">${esc(item.time)}</div>
+              <div class="gcal-tl-block gcal-tl-block-routine">
+                <span class="gcal-tl-icon">🛁</span>
+                <span class="gcal-tl-title"><span class="tag ${isShowerDay(selected) ? '' : 'yellow'} routine-banner-tag">${isShowerDay(selected) ? esc(t('shower')) : esc(t('noShower'))}</span></span>
+              </div>
+            </div>`;
+          }
+          if (item.kind === 'task') {
+            return `<div class="gcal-tl-row">
+              <div class="gcal-tl-time">${esc(item.time || '—')}</div>
+              <div class="gcal-tl-block gcal-tl-block-task">
+                <span class="gcal-tl-icon">✓</span>
+                <span class="gcal-tl-title">${esc(item.label)}</span>
+              </div>
+            </div>`;
+          }
+          const event = item.event;
+          const school = schoolFor(event);
+          const isActivity = event.simpleEvent || event.type === 'activity';
+          return `<div class="gcal-tl-row">
+            <div class="gcal-tl-time">${esc(event.time || '—')}</div>
+            <div class="gcal-tl-block ${isActivity ? 'gcal-tl-block-activity' : 'gcal-tl-block-lecture'}">
+              <div class="gcal-tl-block-inner">
+                <div class="gcal-tl-title">${event.simpleEvent ? esc(eventName(event)) : esc(school?.name || t('lecture'))}</div>
+                ${event.simpleEvent ? '' : `<div class="gcal-tl-meta"><span>📍 ${esc(school?.country || school?.town || '—')}</span><span>📚 ${esc(t(event.stage || 'elementary'))}</span><span>${esc(typeLabel(event.type))} ×${esc(String(event.quantity || 1))}</span></div>`}
+              </div>
+              <button class="btn compact secondary calendar-edit-btn" data-action="open-event" data-id="${event.id}" data-date="${event.date}">✎</button>
+            </div>
+          </div>`;
+        }).join('') : `<div class="gcal-tl-empty">${arabic ? 'لا يوجد شيء لهذا اليوم' : 'Nothing scheduled'}</div>`}
+        </div>
+      </div>`;
   }
 
   function monthYearPicker() {
@@ -306,35 +384,91 @@
   function monthGrid() {
     const year = state.calendarMonth.getFullYear();
     const month = state.calendarMonth.getMonth();
-    const leading = new Date(year, month, 1).getDay();
-    const days = new Date(year, month + 1, 0).getDate();
-    const names = weekDayNames().map((name) => `<div class="calendar-day-name">${esc(name)}</div>`).join('');
-    let cells = Array.from({ length: leading }, () => '<div class="calendar-cell muted"></div>').join('');
-    for (let day = 1; day <= days; day += 1) {
+    const firstDay = new Date(year, month, 1).getDay();
+    const totalDays = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+
+    /* ── day-name header row ── */
+    const names = weekDayNames().map((name) =>
+      `<div class="gcal-day-name">${esc(name)}</div>`
+    ).join('');
+
+    /* ── cells: leading ghost days from previous month ── */
+    let cells = '';
+    for (let g = firstDay - 1; g >= 0; g -= 1) {
+      cells += `<div class="gcal-cell other-month"><span class="gcal-num">${prevMonthDays - g}</span></div>`;
+    }
+
+    /* ── cells: actual days ── */
+    for (let day = 1; day <= totalDays; day += 1) {
       const date = `${year}-${pad(month + 1)}-${pad(day)}`;
       const events = showEventsFor(date);
-      const entries = events.slice(0, 2).map((event) => `<span class="calendar-event ${event.simpleEvent || event.type === 'activity' ? 'activity' : ''}">${esc(event.time || '')} ${esc(event.simpleEvent ? event.title : (schoolFor(event)?.name || t(event.type)))}</span>`).join('');
-      const showerMarker = isShowerDay(date) ? '<span class="calendar-shower" title="حمام كامل 💦">💦</span>' : '';
-      cells += `<button class="calendar-cell ${state.selectedDate === date ? 'selected' : ''} ${today() === date ? 'today' : ''} ${isShowerDay(date) ? 'has-shower' : ''}" data-action="select-date" data-date="${date}"><span class="calendar-number">${day}</span>${showerMarker}${entries}${events.length > 2 ? `<span class="calendar-event more">+${events.length - 2}</span>` : ''}</button>`;
+      const isToday = today() === date;
+      const isSelected = state.selectedDate === date;
+      const shower = isShowerDay(date);
+
+      const MAX_CHIPS = 3;
+      const chips = events.slice(0, MAX_CHIPS).map((ev) => {
+        const isActivity = ev.simpleEvent || ev.type === 'activity';
+        const label = ev.simpleEvent ? ev.title : (schoolFor(ev)?.name || t(ev.type || 'lecture'));
+        const timeStr = ev.time ? `<span class="gcal-chip-time">${esc(ev.time)}</span>` : '';
+        return `<div class="gcal-chip ${isActivity ? 'chip-activity' : 'chip-lecture'}">${timeStr}<span class="gcal-chip-label">${esc(label)}</span></div>`;
+      }).join('');
+      const overflow = events.length > MAX_CHIPS
+        ? `<div class="gcal-chip chip-more">+${events.length - MAX_CHIPS} ${data.settings.lang === 'ar' ? 'أكثر' : 'more'}</div>`
+        : '';
+      const showerDot = shower
+        ? `<span class="gcal-shower-dot" title="${esc(t('shower'))}">💦</span>`
+        : '';
+
+      cells += `<button
+        class="gcal-cell${isToday ? ' gcal-today' : ''}${isSelected ? ' gcal-selected' : ''}${shower ? ' gcal-has-shower' : ''}"
+        data-action="select-date" data-date="${date}">
+        <div class="gcal-cell-head">
+          <span class="gcal-num">${day}</span>
+          ${showerDot}
+        </div>
+        <div class="gcal-chips">${chips}${overflow}</div>
+      </button>`;
     }
-    return `<section class="calendar card"><div class="calendar-grid">${names}${cells}</div></section>`;
+
+    /* ── trailing ghost days to fill the last row ── */
+    const filled = firstDay + totalDays;
+    const trailing = filled % 7 === 0 ? 0 : 7 - (filled % 7);
+    for (let t2 = 1; t2 <= trailing; t2 += 1) {
+      cells += `<div class="gcal-cell other-month"><span class="gcal-num">${t2}</span></div>`;
+    }
+
+    return `<div class="gcal-wrap card"><div class="gcal-grid">${names}${cells}</div></div>`;
   }
 
   function weekGrid() {
     const start = weekStart(state.selectedDate);
     const days = Array.from({ length: 7 }, (_, index) => shiftDate(start, index));
-    return `<section class="week-view">${days.map((date) => `<button class="week-day ${state.selectedDate === date ? 'selected' : ''}" data-action="select-date" data-date="${date}"><div class="week-day-header"><span>${esc(dateFrom(date).toLocaleDateString(locale(), { weekday: 'short' }))}</span><span>${esc(dateFrom(date).getDate())}</span></div>${showEventsFor(date).map((event) => `<div class="week-event">${esc(event.time)} · ${esc(eventName(event))}</div>`).join('')}</button>`).join('')}</section>`;
+    return `<section class="week-view-stack">${days.map((date) => `<button class="week-day-row ${state.selectedDate === date ? 'selected' : ''}" data-action="select-date" data-date="${date}"><div class="week-row-header"><span class="week-row-day">${esc(dateFrom(date).toLocaleDateString(locale(), { weekday: 'short' }))}</span><span class="week-row-num">${esc(dateFrom(date).getDate())}</span></div><div class="week-row-events">${showEventsFor(date).map((event) => `<div class="week-event">${esc(event.time)} · ${esc(eventName(event))}</div>`).join('') || `<span class="week-empty">—</span>`}</div></button>`).join('')}</section>`;
   }
 
   function schoolsPage() {
     const filter = state.schoolFilter;
+    const stageOrder = { elementary: 0, middle: 1, high: 2, parents: 3, women: 4 };
     const schools = data.schools.filter((school) => {
       const events = data.events.filter((event) => event.schoolId === school.id && !event.simpleEvent && event.status !== 'canceled');
       const stages = events.map((event) => event.stage || 'elementary');
       const isPaid = events.length > 0 && events.every((event) => event.paid);
       return (!filter.query || `${school.name} ${school.country || school.town || ''}`.toLowerCase().includes(filter.query.toLowerCase())) && (!filter.country || (school.country || school.town || '') === filter.country) && (!filter.stage || stages.includes(filter.stage)) && (!filter.paid || (filter.paid === 'paid' ? isPaid : !isPaid));
-    }).sort((a, b) => a.name.localeCompare(b.name, locale()));
-    return `<div class="page-head"><div><h1>${esc(t('schools'))} 🏫</h1><p class="page-subtitle">${data.schools.length} ${esc(t('total'))}</p></div></div><form class="filter-bar card" data-form="school-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country || '')}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('stage'))}</label><select name="stage"><option value="">${esc(t('all'))}</option>${option('elementary', t('elementary'), filter.stage)}${option('middle', t('middle'), filter.stage)}${option('high', t('high'), filter.stage)}${option('parents', t('parents'), filter.stage)}${option('women', t('women'), filter.stage)}</select></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paid"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="list">${schools.length ? schools.map(schoolCard).join('') : empty('🏫', t('noSchools'))}</section>`;
+    }).sort((a, b) => {
+      if (state.schoolSort === 'stage') {
+        const evA = data.events.find((e) => e.schoolId === a.id && !e.simpleEvent && e.status !== 'canceled');
+        const evB = data.events.find((e) => e.schoolId === b.id && !e.simpleEvent && e.status !== 'canceled');
+        const sA = stageOrder[evA?.stage || 'elementary'] ?? 99;
+        const sB = stageOrder[evB?.stage || 'elementary'] ?? 99;
+        return sA !== sB ? sA - sB : a.name.localeCompare(b.name, locale());
+      }
+      return a.name.localeCompare(b.name, locale());
+    });
+    const sortBar = `<div class="sort-bar"><span class="sort-label">ترتيب:</span><button class="btn compact ${state.schoolSort === 'alpha' ? '' : 'secondary'}" data-action="toggle-school-sort" data-sort="alpha">أ-ي</button><button class="btn compact ${state.schoolSort === 'stage' ? '' : 'secondary'}" data-action="toggle-school-sort" data-sort="stage">المرحلة</button></div>`;
+    const { slice: schoolSlice, pagerHtml: schoolPager } = paginate(schools, state.schoolPage, 'schoolPage');
+    return `<div class="page-head"><div><h1>${esc(t('schools'))} 🏫</h1><p class="page-subtitle">${data.schools.length} ${esc(t('total'))}</p></div></div><form class="filter-bar card" data-form="school-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country || '')}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('stage'))}</label><select name="stage"><option value="">${esc(t('all'))}</option>${option('elementary', t('elementary'), filter.stage)}${option('middle', t('middle'), filter.stage)}${option('high', t('high'), filter.stage)}${option('parents', t('parents'), filter.stage)}${option('women', t('women'), filter.stage)}</select></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paid"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form>${sortBar}<section class="list">${schools.length ? schoolSlice.map(schoolCard).join('') : empty('🏫', t('noSchools'))}</section>${schoolPager}`;
   }
 
   function waNumber(value) {
@@ -354,29 +488,64 @@
     const latest = events[0];
     const paid = events.length > 0 && events.every((event) => event.paid);
     const amount = events.reduce((sum, event) => sum + Number(event.amount || 0), 0);
-    const mapUrl = school.map || (school.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.address)}` : '');
+    const rawMapUrl = school.map || (school.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(school.address)}` : '');
     const place = school.country || school.town || '—';
     const field = (label, value) => `<div><b>${esc(label)}</b><div class="school-value">${value}</div></div>`;
     const text = (value) => esc(value || '—');
-    return `<article class="event-card card school-card"><div class="event-head"><div><div class="event-title">🏫 ${esc(school.name)}</div>${latest ? `<div class="school-kind">${esc(typeLabel(latest.type))} ×${esc(String(latest.quantity || 1))}</div>` : ''}<div class="event-details"><span>📍 ${text(place)}</span> · <span>📚 ${esc(t(latest?.stage || 'elementary'))}</span></div></div>${events.length ? `<span class="tag ${paid ? 'green' : 'yellow'}">${paid ? '✓ ' + esc(t('paid')) : esc(t('unpaid'))}</span>` : ''}</div><div class="event-summary"><span class="tag">${events.length} ${esc(t('eventCount'))}</span><span class="tag yellow">${esc(providerLabel(latest?.provider || 'national'))}</span></div><div class="school-info">${field(t('contact'), text(school.contact))}${field(t('phone'), phoneValue(school.phone))}${field(t('teacher'), text(school.teacher))}${field(t('teacherPhone'), phoneValue(school.teacherPhone))}${field(t('address'), text(school.address))}${field(t('notes'), text(school.notes))}</div><div class="event-footer"><strong class="event-amount">${esc(money(amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${mapUrl ? `<a class="btn compact secondary" href="${esc(mapUrl)}" target="_blank" rel="noopener">⌖ ${esc(t('openMap'))}</a>` : ''}<button class="btn compact secondary" data-action="open-school" data-id="${school.id}">✎ ${esc(t('edit'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="school" data-id="${school.id}">× ${esc(t('delete'))}</button></div></div></article>`;
+    /* build address field with map buttons when address exists */
+    const mapQuery = school.address ? encodeURIComponent(school.address) : encodeURIComponent(school.name || '');
+    const gmapsUrl = rawMapUrl || `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+    /* convert google maps link to waze deep-link when possible */
+    let wazeUrl;
+    if (school.map && /maps\.google|google\.com\/maps/i.test(school.map)) {
+      const coordMatch = school.map.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+      if (coordMatch) {
+        wazeUrl = `https://waze.com/ul?ll=${coordMatch[1]},${coordMatch[2]}&navigate=yes`;
+      } else {
+        wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(school.map)}&navigate=yes`;
+      }
+    } else if (school.map) {
+      wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(school.map)}&navigate=yes`;
+    } else {
+      wazeUrl = `https://waze.com/ul?q=${mapQuery}&navigate=yes`;
+    }
+    const hasMap = !!(school.map || school.address);
+    const mapBtns = hasMap ? `<div class="school-map-btns"><a class="btn compact secondary" href="${esc(gmapsUrl)}" target="_blank" rel="noopener">🗺️ Google Maps</a><a class="btn compact secondary" href="${esc(wazeUrl)}" target="_blank" rel="noopener">🔵 Waze</a></div>` : '';
+    const addressField = `<div><b>${esc(t('address'))}</b><div class="school-value">${esc(school.address || '—')}${mapBtns}</div></div>`;
+    return `<article class="event-card card school-card"><div class="event-head"><div><div class="event-title">🏫 ${esc(school.name)}${latest ? ` <span class="school-inline-meta"><span class="tag mini school-meta-larger">📍 ${esc(place)}</span><span class="tag mini school-meta-larger">📚 ${esc(t(latest.stage || 'elementary'))}</span><span class="tag mini school-meta-larger">📋 ${esc(typeLabel(latest.type))} ×${esc(String(latest.quantity || 1))}</span></span>` : ''}</div></div>${events.length ? `<div class="school-head-right"><span class="tag">${esc(typeLabel(latest?.type || 'lecture'))}</span><span class="tag yellow">${esc(providerLabel(latest?.provider || 'national'))}</span><span class="tag ${paid ? 'green' : 'yellow'}">${paid ? '✓ ' + esc(t('paid')) : esc(t('unpaid'))}</span></div>` : ''}</div><div class="school-info">${field(t('contact'), text(school.contact))}${field(t('phone'), phoneValue(school.phone))}${field(t('teacher'), text(school.teacher))}${field(t('teacherPhone'), phoneValue(school.teacherPhone))}${addressField}${field(t('notes'), text(school.notes))}</div><div class="event-footer"><strong class="event-amount">${esc(money(amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${latest ? `<button class="btn compact secondary" data-action="open-event" data-id="${latest.id}">✎ ${esc(t('edit'))}</button>` : `<button class="btn compact secondary" data-action="open-school" data-id="${school.id}">✎ ${esc(t('edit'))}</button>`}<button class="btn compact danger" data-action="confirm-delete" data-kind="school" data-id="${school.id}">× ${esc(t('delete'))}</button></div></div></article>`;
   }
 
   function eventsPage() {
     const filter = state.eventFilter;
+    const stageOrder = { elementary: 0, middle: 1, high: 2, parents: 3, women: 4 };
     const entries = data.events.filter((event) => {
       if (event.simpleEvent) return false;
       const haystack = `${schoolFor(event)?.name || ''} ${event.title || ''}`.toLowerCase();
       return (!filter.query || haystack.includes(filter.query.toLowerCase())) && (!filter.country || (schoolFor(event)?.country || schoolFor(event)?.town || '') === filter.country) && (!filter.stage || filter.stage === (event.stage || 'elementary')) && (!filter.provider || filter.provider === (event.provider || 'national')) && (!filter.paid || (filter.paid === 'paid') === Boolean(event.paid));
-    }).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+    }).sort((a, b) => {
+      if (state.eventSort === 'stage') {
+        const sA = stageOrder[a.stage || 'elementary'] ?? 99;
+        const sB = stageOrder[b.stage || 'elementary'] ?? 99;
+        return sA !== sB ? sA - sB : `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`);
+      }
+      if (state.eventSort === 'alpha') {
+        const nA = schoolFor(a)?.name || '';
+        const nB = schoolFor(b)?.name || '';
+        return nA.localeCompare(nB, locale());
+      }
+      return `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`);
+    });
     const active = activeEvents().filter((event) => !event.simpleEvent);
     const now = today();
-    return `<div class="page-head"><div><h1>${esc(t('events'))} 🎯</h1><p class="page-subtitle">${active.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-event">${esc(t('newEvent'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('upcomingMetric'), String(active.filter((event) => event.date >= now).length))}${metric(t('thisMonth'), String(active.filter((event) => event.date.slice(0, 7) === now.slice(0, 7)).length))}${metric(t('lecturesMetric'), String(active.filter((event) => event.type !== 'activity').length))}${metric(t('activitiesMetric'), String(active.filter((event) => event.type !== 'lecture').length))}</section><form class="filter-bar card" data-form="event-filter"><div class="field"><label>${esc(t('search'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('stage'))}</label><select name="stage"><option value="">${esc(t('all'))}</option>${option('elementary', t('elementary'), filter.stage)}${option('middle', t('middle'), filter.stage)}${option('high', t('high'), filter.stage)}${option('parents', t('parents'), filter.stage)}${option('women', t('women'), filter.stage)}</select></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paidState"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><div class="field filter-short"><label>${esc(t('provider'))}</label><select name="provider"><option value="">${esc(t('all'))}</option>${option('national', providerLabel('national'), filter.provider)}${option('gefen', providerLabel('gefen'), filter.provider)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="list">${entries.length ? entries.map(eventCard).join('') : empty('🗓️', t('noEvents'), `<button class="btn" data-action="open-event">${esc(t('newEvent'))}</button>`)}</section>`;
+    const sortBar = `<div class="sort-bar"><span class="sort-label">ترتيب:</span><button class="btn compact ${state.eventSort === 'date' ? '' : 'secondary'}" data-action="toggle-event-sort" data-sort="date">التاريخ</button><button class="btn compact ${state.eventSort === 'stage' ? '' : 'secondary'}" data-action="toggle-event-sort" data-sort="stage">المرحلة</button><button class="btn compact ${state.eventSort === 'alpha' ? '' : 'secondary'}" data-action="toggle-event-sort" data-sort="alpha">أ-ي</button></div>`;
+    const { slice: eventSlice, pagerHtml: eventPager } = paginate(entries, state.eventPage, 'eventPage');
+    return `<div class="page-head"><div><h1>${esc(t('events'))} 🎯</h1><p class="page-subtitle">${active.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-event">${esc(t('newEvent'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('upcomingMetric'), String(active.filter((event) => event.date >= now).length))}${metric(t('thisMonth'), String(active.filter((event) => event.date.slice(0, 7) === now.slice(0, 7)).length))}${metric(t('lecturesMetric'), String(active.filter((event) => event.type !== 'activity').length))}${metric(t('activitiesMetric'), String(active.filter((event) => event.type !== 'lecture').length))}</section><form class="filter-bar card" data-form="event-filter"><div class="field"><label>${esc(t('search'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('stage'))}</label><select name="stage"><option value="">${esc(t('all'))}</option>${option('elementary', t('elementary'), filter.stage)}${option('middle', t('middle'), filter.stage)}${option('high', t('high'), filter.stage)}${option('parents', t('parents'), filter.stage)}${option('women', t('women'), filter.stage)}</select></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paidState"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><div class="field filter-short"><label>${esc(t('provider'))}</label><select name="provider"><option value="">${esc(t('all'))}</option>${option('national', providerLabel('national'), filter.provider)}${option('gefen', providerLabel('gefen'), filter.provider)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form>${sortBar}<section class="list">${entries.length ? eventSlice.map(eventCard).join('') : empty('🗓️', t('noEvents'), `<button class="btn" data-action="open-event">${esc(t('newEvent'))}</button>`)}</section>${eventPager}`;
   }
 
   function eventCard(event) {
     const school = schoolFor(event);
     const schoolCount = data.events.filter((item) => item.schoolId === event.schoolId && !item.simpleEvent && item.status !== 'canceled').length;
-    return `<article class="event-card card"><div class="event-head"><div><div class="activity-title">${activityParts(event).title}</div><div class="activity-meta">${activityParts(event).meta}</div></div>${paymentTag(event)}</div><div class="event-summary"><span class="tag">${esc(typeLabel(event.type))} ×${esc(event.quantity || 1)}</span><span class="tag">${esc(t(event.stage || 'elementary'))}</span><span class="tag yellow">${esc(providerLabel(event.provider))}</span></div><div class="event-footer"><strong class="event-amount">${esc(money(event.amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${school?.phone ? `<a class="btn compact secondary" dir="ltr" href="tel:${esc(school.phone)}">☎ ${esc(t('call'))}</a>` : ''}<button class="btn compact secondary" data-action="open-event" data-id="${event.id}">✎ ${esc(t('edit'))}</button><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="event" data-id="${event.id}">×</button></div></div></article>`;
+    return `<article class="event-card card"><div class="event-head"><div><div class="activity-title">${activityParts(event, false).title}</div><div class="activity-meta">${activityParts(event).meta}</div></div><div class="event-head-right">${paymentTag(event)}<span class="event-date-tag">${esc(shortDate(event.date))}</span></div></div><div class="event-summary"><span class="tag">${esc(typeLabel(event.type))} ×${esc(event.quantity || 1)}</span><span class="tag">${esc(t(event.stage || 'elementary'))}</span><span class="tag yellow">${esc(providerLabel(event.provider))}</span></div><div class="event-footer"><strong class="event-amount">${esc(money(event.amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${school?.phone ? `<a class="btn compact secondary" dir="ltr" href="tel:${esc(school.phone)}">☎ ${esc(t('call'))}</a>` : ''}<button class="btn compact secondary" data-action="open-event" data-id="${event.id}">✎ ${esc(t('edit'))}</button><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="event" data-id="${event.id}">×</button></div></div></article>`;
   }
 
   function paymentsPage() {
@@ -387,13 +556,18 @@
     const results = entries.filter((event) => {
       const found = `${schoolFor(event)?.name || ''} ${event.title || ''}`.toLowerCase().includes(filter.query.toLowerCase());
       return found && (!filter.country || (schoolFor(event)?.country || schoolFor(event)?.town || '') === filter.country) && (!filter.state || (filter.state === 'paid') === Boolean(event.paid));
-    }).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
-    return `<div class="page-head"><div><p class="eyebrow">${esc(t('payments'))}</p><h1>${esc(t('payments'))}</h1><p class="page-subtitle">${esc(t('paymentState'))}</p></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('agreed'), money(agreed))}${metric(t('received'), money(received))}${metric(t('unpaid'), money(agreed - received))}${metric(t('events'), String(entries.length))}</section><form class="filter-bar card" data-form="payment-filter"><div class="field"><label>${esc(t('search'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('status'))}</label><select name="state"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.state)}${option('unpaid', t('unpaid'), filter.state)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="card card-pad documents-list">${results.length ? results.map(paymentRow).join('') : empty('₪', t('noEvents'))}</section>`;
+    }).sort((a, b) => state.paymentSort === 'oldest' ? `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`) : `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+    const { slice: paySlice, pagerHtml: payPager } = paginate(results, state.paymentPage, 'paymentPage');
+    return `<div class="page-head"><div><p class="eyebrow">${esc(t('payments'))}</p><h1>${esc(t('payments'))}</h1><p class="page-subtitle">${esc(t('paymentState'))}</p></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('agreed'), money(agreed))}${metric(t('received'), money(received))}${metric(t('unpaid'), money(agreed - received))}${metric(t('events'), String(entries.length))}</section><form class="filter-bar card" data-form="payment-filter"><div class="field"><label>${esc(t('search'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('status'))}</label><select name="state"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.state)}${option('unpaid', t('unpaid'), filter.state)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button><button class="btn secondary" type="button" data-action="toggle-payment-sort">${state.paymentSort === 'newest' ? '↓ الأحدث أولاً' : '↑ الأقدم أولاً'}</button></form><section class="card card-pad documents-list">${results.length ? paySlice.map(paymentRow).join('') : empty('₪', t('noEvents'))}</section>${payPager}`;
   }
 
   function paymentRow(event) {
     const school = schoolFor(event);
-    return `<div class="payment-row"><div><div class="activity-title">${activityParts(event).title}</div><div class="activity-meta">${activityParts(event).meta}</div></div><strong class="event-amount">${esc(money(event.amount))}</strong><span class="${event.paid ? 'tag green' : 'tag yellow'}">${esc(event.paid ? t('paid') : t('unpaid'))}</span><span class="document-status">${esc(event.paidAt ? shortDate(event.paidAt) : '—')}</span><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button></div>`;
+    return `<div class="payment-row"><div><div class="activity-title">${activityParts(event, false).title}</div><div class="activity-meta">${activityParts(event, false).meta}</div></div><span class="payment-date">${esc(shortDate(event.date))}</span><strong class="event-amount">${esc(money(event.amount))}</strong><span class="${event.paid ? 'tag green' : 'tag yellow'}">${esc(event.paid ? t('paid') : t('unpaid'))}</span><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button></div>`;
+  }
+
+  function reportRow(event) {
+    return `<div class="payment-row"><div><div class="activity-title">${activityParts(event, false).title}</div><div class="activity-meta">${activityParts(event, false).meta}</div></div><span class="payment-date">${esc(shortDate(event.date))}</span><strong class="event-amount">${esc(money(event.amount))}</strong><span class="${event.paid ? 'tag green' : 'tag yellow'}">${esc(event.paid ? t('paid') : t('unpaid'))}</span><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button></div>`;
   }
 
   function documentsPage() {
@@ -402,7 +576,20 @@
     const docs = allDocs.filter(({ event, doc }) => (!filter.type || doc.type === filter.type) && (!filter.country || (schoolFor(event)?.country || schoolFor(event)?.town || '') === filter.country) && (!filter.query || (schoolFor(event)?.name || '').toLowerCase().includes(filter.query.toLowerCase())));
     const counts = { quote: 0, invoice: 0, receipt: 0, workOrder: 0, other: 0 };
     allDocs.forEach(({ doc }) => { counts[doc.type] = (counts[doc.type] || 0) + 1; });
-    return `<div class="page-head"><div><h1>${esc(t('documents'))} 📁</h1><p class="page-subtitle">${allDocs.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-document">＋ ${esc(t('addDocument'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('total'), String(allDocs.length))}${metric(t('quote'), String(counts.quote || 0))}${metric(t('invoice'), String(counts.invoice || 0))}${metric(t('workOrder'), String(counts.workOrder || 0))}</section><form class="filter-bar card" data-form="document-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('documentType'))}</label><select name="type"><option value="">${esc(t('all'))}</option>${['quote','invoice','receipt','workOrder','other'].map((type) => option(type, t(type === 'other' ? 'otherDocument' : type), filter.type)).join('')}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><p class="help" style="margin:0 0 12px">${esc(t('uploadNames'))}</p><section class="card card-pad documents-list">${docs.length ? docs.map(documentRow).join('') : empty('▧', t('noItems'), `<button class="btn compact" data-action="open-document">＋ ${esc(t('addDocument'))}</button>`)}</section>`;
+    /* Group filtered docs by school */
+    const schoolGroups = new Map();
+    docs.forEach(({ event, doc }) => {
+      const school = schoolFor(event);
+      const schoolId = school?.id || '__none__';
+      if (!schoolGroups.has(schoolId)) schoolGroups.set(schoolId, { school, items: [] });
+      schoolGroups.get(schoolId).items.push({ event, doc });
+    });
+    const groupedHtml = [...schoolGroups.values()].map(({ school, items }) => {
+      const loc = school ? esc(school.country || school.town || '—') : '—';
+      const header = school ? `🏫 ${esc(school.name)} · 📍 ${loc}` : '—';
+      return `<div class="school-doc-group"><div class="school-doc-group-header">${header} <span class="tag mini">${items.length}</span></div><div class="documents-list">${items.map(documentRow).join('')}</div></div>`;
+    }).join('');
+    return `<div class="page-head"><div><h1>${esc(t('documents'))} 📁</h1><p class="page-subtitle">${allDocs.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-document">＋ ${esc(t('addDocument'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('total'), String(allDocs.length))}${metric(t('quote'), String(counts.quote || 0))}${metric(t('invoice'), String(counts.invoice || 0))}${metric(t('workOrder'), String(counts.workOrder || 0))}</section><form class="filter-bar card" data-form="document-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('documentType'))}</label><select name="type"><option value="">${esc(t('all'))}</option>${['quote','invoice','receipt','workOrder','other'].map((type) => option(type, t(type === 'other' ? 'otherDocument' : type), filter.type)).join('')}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><p class="help" style="margin:0 0 12px">${esc(t('uploadNames'))}</p>${docs.length ? groupedHtml : `<section class="card card-pad documents-list">${empty('▧', t('noItems'), `<button class="btn compact" data-action="open-document">＋ ${esc(t('addDocument'))}</button>`)}</section>`}`;
   }
 
   function documentRow({ event, doc }) {
@@ -452,8 +639,9 @@
     const currentYear = new Date().getFullYear();
     const monthly = Array.from({ length: 12 }, (_, index) => events.filter((event) => event.date?.startsWith(`${currentYear}-${pad(index + 1)}`)).length);
     const maxMonth = Math.max(1, ...monthly);
-    const latest = events.slice().sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)).slice(0, 5);
-    return `<div class="page-head"><div><h1>التقارير📊</h1></div></div><form class="filter-bar card" data-form="report-filter"><div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="${esc(filter.year)}" placeholder="${currentYear}"></div><div class="field"><label>الشهر</label><input name="month" type="number" min="1" max="12" value="${esc(filter.month)}"></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="${esc(filter.date)}"></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paid"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="card card-pad"><div class="section-title"><h2>${esc(t('paymentState'))}</h2></div><div class="donut-wrap"><div class="donut" style="--paid-percent:${percent}%" data-value="${percent}%"></div><div class="legend"><span><i style="background:var(--green)"></i>${esc(t('paid'))}: <b dir="ltr">${esc(money(paid))}</b></span><span><i style="background:var(--red)"></i>${esc(t('unpaid'))}: <b dir="ltr">${esc(money(total - paid))}</b></span></div></div></section><section class="card card-pad" style="margin-top:18px"><div class="section-title"><h2>${esc(t('monthlyActivity'))}</h2></div><div class="month-bars">${monthly.map((count, index) => `<div class="month-bar" style="--h:${(count / maxMonth) * 100}"><span>${index + 1}</span></div>`).join('')}</div></section><section class="card card-pad" style="margin-top:18px"><div class="section-title"><h2>${esc(t('latestActivity'))}</h2></div><div class="documents-list">${latest.length ? latest.map(paymentRow).join('') : empty('◔', t('noItems'))}</div></section>`;
+    const sortedEvents = events.slice().sort((a, b) => state.reportSort === 'oldest' ? `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`) : `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+    const { slice: reportSlice, pagerHtml: reportPager } = paginate(sortedEvents, state.reportPage, 'reportPage');
+    return `<div class="page-head"><div><h1>التقارير📊</h1></div></div><form class="filter-bar card" data-form="report-filter"><div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="${esc(filter.year)}" placeholder="${currentYear}"></div><div class="field"><label>الشهر</label><input name="month" type="number" min="1" max="12" value="${esc(filter.month)}"></div><div class="field"><label>التاريخ</label><input name="date" type="date" value="${esc(filter.date)}"></div><div class="field filter-short"><label>${esc(t('paymentStatus'))}</label><select name="paid"><option value="">${esc(t('all'))}</option>${option('paid', t('paid'), filter.paid)}${option('unpaid', t('unpaid'), filter.paid)}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="card card-pad"><div class="section-title"><h2>${esc(t('paymentState'))}</h2></div><div class="donut-wrap"><div class="donut" style="--paid-percent:${percent}%" data-value="${percent}%"></div><div class="legend"><span><i style="background:var(--green)"></i>${esc(t('paid'))}: <b dir="ltr">${esc(money(paid))}</b></span><span><i style="background:var(--red)"></i>${esc(t('unpaid'))}: <b dir="ltr">${esc(money(total - paid))}</b></span></div></div></section><section class="card card-pad" style="margin-top:18px"><div class="section-title"><h2>${esc(t('monthlyActivity'))}</h2></div><div class="month-bars">${monthly.map((count, index) => `<div class="month-bar" style="--h:${(count / maxMonth) * 100}"><span>${index + 1}</span></div>`).join('')}</div></section><section class="card card-pad" style="margin-top:18px"><div class="section-title"><h2>${esc(t('latestActivity'))}</h2><button class="btn compact secondary" data-action="toggle-report-sort">${state.reportSort === 'newest' ? '↓ الأحدث أولاً' : '↑ الأقدم أولاً'}</button></div><div class="documents-list">${sortedEvents.length ? reportSlice.map(reportRow).join('') : empty('◔', t('noItems'))}</div>${reportPager}</section>`;
   }
 
   function settingsPage() {
@@ -495,7 +683,8 @@
   function eventModal(eventId, date) {
     const event = data.events.find((item) => item.id === eventId) || { type: 'lecture', stage: 'elementary', quantity: 1, provider: 'national', date: date || today(), time: '09:00', amount: '', paid: false, docs: [] };
     const school = schoolFor(event) || {};
-    return `${modalHeader(event.id ? t('eventDetails') : t('newEvent'))}<form data-form="event" data-id="${esc(event.id || '')}"><datalist id="school-names">${data.schools.map((item) => `<option value="${esc(item.name)}">`).join('')}</datalist><div class="field-grid two"><div class="field"><label>${esc(t('schoolName'))}</label><input required name="schoolName" list="school-names" value="${esc(school.name || '')}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input required name="country" value="${esc(school.country || school.town || '')}" placeholder="${esc(t('country'))}"></div><div class="field"><label>${esc(t('stage'))}</label><select name="stage">${['elementary','middle','high','parents','women'].map((item) => option(item, t(item), event.stage)).join('')}</select></div><div class="field"><label>${esc(t('type'))}</label><select name="type">${['lecture','both'].map((item) => option(item, typeLabel(item), event.type)).join('')}</select></div><div class="field"><label>${esc(t('quantity'))}</label><select name="quantity">${[1,2,3,4].map((number) => option(number, number, event.quantity)).join('')}</select></div><div class="field"><label>${esc(t('provider'))}</label><select name="provider">${['national','gefen'].map((item) => option(item, providerLabel(item), event.provider)).join('')}</select></div><div class="field"><label>${esc(t('date'))}</label><input required name="date" type="date" value="${esc(event.date)}"></div><div class="field"><label>${esc(t('time'))}</label><input required name="time" type="time" dir="ltr" value="${esc(event.time)}"></div><div class="field"><label>${esc(t('contact'))}</label><input required name="contact" value="${esc(school.contact || '')}"></div><div class="field"><label>${esc(t('phone'))}</label><input required name="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(school.phone || '')}"></div><div class="field"><label>${esc(t('teacher'))}</label><input required name="teacher" value="${esc(school.teacher || '')}"></div><div class="field"><label>${esc(t('teacherPhone'))}</label><input required name="teacherPhone" type="tel" inputmode="tel" dir="ltr" value="${esc(school.teacherPhone || '')}"></div><div class="field"><label>${esc(t('amount'))}</label><input required name="amount" min="0" inputmode="decimal" type="number" value="${esc(event.amount)}"></div><div class="field"><label>${esc(t('paymentStatus'))}</label><select name="paidStatus">${option('paid', t('paid'), event.paid ? 'paid' : 'unpaid')}${option('unpaid', t('unpaid'), event.paid ? 'paid' : 'unpaid')}</select></div><div class="field full"><label>${esc(t('documentsFor'))}</label><div class="lecture-document-list" data-lecture-document-list>${lectureDocumentRow()}</div><button class="btn compact secondary" type="button" data-action="add-lecture-document">＋ ${esc(t('addAnotherDocument'))}</button><small class="help">${esc(t('documentRowsHint'))}</small></div></div><div class="modal-error" aria-live="polite"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">${esc(t('cancel'))}</button><button type="submit" class="btn">${esc(t('save'))}</button></div></form>`;
+    const mapVal = school.map || '';
+    return `${modalHeader(event.id ? t('eventDetails') : t('newEvent'))}<form data-form="event" data-id="${esc(event.id || '')}"><datalist id="school-names">${data.schools.map((item) => `<option value="${esc(item.name)}">`).join('')}</datalist><div class="field-grid two"><div class="field"><label>${esc(t('schoolName'))}</label><input required name="schoolName" list="school-names" value="${esc(school.name || '')}" placeholder="${esc(t('schoolName'))}"></div><div class="field"><label>${esc(t('country'))}</label><input required name="country" value="${esc(school.country || school.town || '')}" placeholder="${esc(t('country'))}"></div><div class="field"><label>${esc(t('stage'))}</label><select name="stage">${['elementary','middle','high','parents','women'].map((item) => option(item, t(item), event.stage)).join('')}</select></div><div class="field"><label>${esc(t('type'))}</label><select name="type">${['lecture','both'].map((item) => option(item, typeLabel(item), event.type)).join('')}</select></div><div class="field"><label>${esc(t('quantity'))}</label><select name="quantity">${[1,2,3,4].map((number) => option(number, number, event.quantity)).join('')}</select></div><div class="field"><label>${esc(t('provider'))}</label><select name="provider">${['national','gefen'].map((item) => option(item, providerLabel(item), event.provider)).join('')}</select></div><div class="field"><label>${esc(t('date'))}</label><input required name="date" type="date" value="${esc(event.date)}"></div><div class="field"><label>${esc(t('time'))}</label><input required name="time" type="time" dir="ltr" value="${esc(event.time)}"></div><div class="field"><label>${esc(t('contact'))}</label><input required name="contact" value="${esc(school.contact || '')}"></div><div class="field"><label>${esc(t('phone'))}</label><input required name="phone" type="tel" inputmode="tel" dir="ltr" value="${esc(school.phone || '')}"></div><div class="field"><label>${esc(t('teacher'))}</label><input required name="teacher" value="${esc(school.teacher || '')}"></div><div class="field"><label>${esc(t('teacherPhone'))}</label><input required name="teacherPhone" type="tel" inputmode="tel" dir="ltr" value="${esc(school.teacherPhone || '')}"></div><div class="field"><label>${esc(t('amount'))}</label><input required name="amount" min="0" inputmode="decimal" type="number" value="${esc(event.amount)}"></div><div class="field"><label>${esc(t('paymentStatus'))}</label><select name="paidStatus">${option('paid', t('paid'), event.paid ? 'paid' : 'unpaid')}${option('unpaid', t('unpaid'), event.paid ? 'paid' : 'unpaid')}</select></div><div class="field full"><label>${data.settings.lang === 'ar' ? 'رابط الخريطة (اختياري)' : 'Map link (optional)'}</label><input name="map" type="url" dir="ltr" placeholder="https://..." value="${esc(mapVal)}"><small class="help">${data.settings.lang === 'ar' ? 'اتركه فارغًا للفتح بالاسم أو العنوان' : 'Leave empty to open by name or address'}</small></div><div class="field full"><label>${esc(t('documentsFor'))}</label><div class="lecture-document-list" data-lecture-document-list>${lectureDocumentRow()}</div><button class="btn compact secondary" type="button" data-action="add-lecture-document">＋ ${esc(t('addAnotherDocument'))}</button><small class="help">${esc(t('documentRowsHint'))}</small></div></div><div class="modal-error" aria-live="polite"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">${esc(t('cancel'))}</button><button type="submit" class="btn">${esc(t('save'))}</button></div></form>`;
   }
 
   function simpleEventModal(eventId, date) {
@@ -573,6 +762,12 @@
     if (action === 'task-delete') { const date = button.dataset.date; data.tasks[date] = tasksFor(date).filter((task) => task.id !== idValue); commit(t('taskDeleted')); return; }
     if (action === 'toggle-shower') { const date = button.dataset.date; const current = isShowerDay(date); data.showerOverrides[date] = { ...(data.showerOverrides[date] || {}), shower: !current }; commit(t('saved')); return; }
     if (action === 'reset-shower') { delete data.showerOverrides[button.dataset.date]; commit(t('saved')); return; }
+    if (action === 'page-prev') { const k = button.dataset.key; if (state[k] > 0) { state[k]--; render(); window.scrollTo(0, 0); } return; }
+    if (action === 'page-next') { const k = button.dataset.key; const total = Number(button.dataset.total); if (state[k] < total - 1) { state[k]++; render(); window.scrollTo(0, 0); } return; }
+    if (action === 'toggle-school-sort') { state.schoolSort = button.dataset.sort; state.schoolPage = 0; render(); return; }
+    if (action === 'toggle-event-sort') { state.eventSort = button.dataset.sort; state.eventPage = 0; render(); return; }
+    if (action === 'toggle-payment-sort') { state.paymentSort = state.paymentSort === 'newest' ? 'oldest' : 'newest'; render(); return; }
+    if (action === 'toggle-report-sort') { state.reportSort = state.reportSort === 'newest' ? 'oldest' : 'newest'; render(); return; }
     if (action === 'payment-toggle') { const entry = findEvent(idValue); if (entry) { entry.paid = !entry.paid; entry.paidAt = entry.paid ? today() : ''; commit(entry.paid ? t('paid') : t('unpaid')); } return; }
     if (action === 'add-lecture-document') {
       const list = button.closest('.field')?.querySelector('[data-lecture-document-list]');
@@ -627,7 +822,7 @@
 
       const saveLecture = () => {
         let school = data.schools.find((entry) => entry.name.trim().toLowerCase() === schoolNameInput.toLowerCase());
-        const schoolValues = { name: schoolNameInput, country: value('country'), town: value('country'), contact: value('contact'), phone: value('phone'), teacher: value('teacher'), teacherPhone: value('teacherPhone') };
+        const schoolValues = { name: schoolNameInput, country: value('country'), town: value('country'), contact: value('contact'), phone: value('phone'), teacher: value('teacher'), teacherPhone: value('teacherPhone'), map: value('map') };
         if (!school) { school = { id: id('school'), address: '', map: '', notes: '', ...schoolValues }; data.schools.push(school); } else Object.assign(school, schoolValues);
         const existing = findEvent(form.dataset.id);
         const isPaid = value('paidStatus') === 'paid';
@@ -671,12 +866,12 @@
     if (type === 'notes') { data.notes[form.dataset.date] = value('notes'); commit(t('saved')); return; }
     if (type === 'routine') { const date = form.dataset.date; data.showerOverrides[date] = { ...(data.showerOverrides[date] || {}), time: value('time') }; commit(t('saved')); return; }
     if (type === 'first-shower') { if (value('firstShower')) { data.profile.firstShower = value('firstShower'); commit(t('saved')); } return; }
-    if (type === 'event-filter') { state.eventFilter = { query: value('query'), country: value('country'), stage: value('stage'), paid: value('paidState'), provider: value('provider') }; render(); return; }
-    if (type === 'school-filter') { state.schoolFilter = { query: value('query'), stage: value('stage'), paid: value('paid'), country: value('country') }; render(); return; }
-    if (type === 'payment-filter') { state.paymentFilter = { query: value('query'), country: value('country'), state: value('state') }; render(); return; }
-    if (type === 'document-filter') { state.docFilter = { query: value('query'), country: value('country'), type: value('type') }; render(); return; }
+    if (type === 'event-filter') { state.eventFilter = { query: value('query'), country: value('country'), stage: value('stage'), paid: value('paidState'), provider: value('provider') }; state.eventPage = 0; render(); return; }
+    if (type === 'school-filter') { state.schoolFilter = { query: value('query'), stage: value('stage'), paid: value('paid'), country: value('country') }; state.schoolPage = 0; render(); return; }
+    if (type === 'payment-filter') { state.paymentFilter = { query: value('query'), country: value('country'), state: value('state') }; state.paymentPage = 0; render(); return; }
+    if (type === 'document-filter') { state.docFilter = { query: value('query'), country: value('country'), type: value('type') }; state.docPage = 0; render(); return; }
     if (type === 'media-filter') { state.mediaFilter = { query: value('query'), country: value('country'), stage: value('stage'), provider: value('provider') }; render(); return; }
-    if (type === 'report-filter') { state.reportFilter = { year: value('year'), month: value('month').padStart(2, '0'), date: value('date'), paid: value('paid') }; render(); return; }
+    if (type === 'report-filter') { state.reportFilter = { year: value('year'), month: value('month').padStart(2, '0'), date: value('date'), paid: value('paid') }; state.reportPage = 0; render(); return; }
     if (type === 'confirm') { processConfirmation(form.dataset.kind, form.dataset.id, form.dataset.eventId); return; }
   });
 
@@ -908,8 +1103,16 @@
     const isVideo = file.type.startsWith('video/');
     const label = bucket === 'media' ? (isVideo ? 'فيديو' : 'صورة') : (copy.ar[doc.type === 'other' ? 'otherDocument' : doc.type] || copy.ar.document);
     const mimeType = file.type || 'application/octet-stream';
-    uploads.name = file.name; uploads.percent = 0; updateStatus();
-    const uploadId = await server('startUpload', { eventId: event.id, country: school?.country || school?.town || '', school: school?.name || '', lectureName: eventName(event), date: event.date, bucket, label, fileName: file.name, mimeType, size: file.size });
+    /* Build a structured file name: type - country - school.ext */
+    const ext = file.name.includes('.') ? '.' + file.name.split('.').pop() : '';
+    const countryPart = (school?.country || school?.town || '').trim();
+    const schoolPart = (school?.name || '').trim();
+    const structuredName = bucket === 'document'
+      ? [label, countryPart, schoolPart].filter(Boolean).join(' - ') + ext
+      : file.name;
+    const displayName = structuredName || file.name;
+    uploads.name = displayName; uploads.percent = 0; updateStatus();
+    const uploadId = await server('startUpload', { eventId: event.id, country: school?.country || school?.town || '', school: school?.name || '', lectureName: eventName(event), date: event.date, bucket, label, fileName: structuredName || file.name, mimeType, size: file.size });
     let offset = 0; let failures = 0; let result;
     while (!result?.done) {
       const chunk = await readChunk(file.slice(offset, offset + CHUNK_SIZE));
@@ -934,7 +1137,7 @@
       const targetDoc = target?.docs.find((item) => item.id === job.docId);
       if (!targetDoc) return;
       trashLater(targetDoc.driveId);
-      Object.assign(targetDoc, { fileName: file.name, ...saved });
+      Object.assign(targetDoc, { fileName: structuredName || file.name, ...saved });
     }
     save(0); softRender(); notify(t('fileAttached'));
   }
