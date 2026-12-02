@@ -121,7 +121,7 @@
   const state = {
     view: 'home',
     day: ymd(new Date()), selectedDate: ymd(new Date()), calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-    calendarMode: 'month', eventFilter: { query: '', stage: '', paid: '', provider: '', country: '' }, paymentFilter: { query: '', state: '', country: '' }, paymentSort: 'newest', reportSort: 'newest', docFilter: { query: '', type: '', country: '' }, reportFilter: { year: '', month: '', date: '', paid: '' }, mediaEventId: '', mediaFilter: { query: '', stage: '', country: '', provider: '' },
+    calendarMode: 'month', eventFilter: { query: '', stage: '', paid: '', provider: '', country: '' }, paymentFilter: { query: '', state: '', country: '' }, paymentSort: 'newest', reportSort: 'newest', docFilter: { query: '', type: '', country: '' }, reportFilter: { year: '', month: '', date: '', paid: '' }, mediaEventId: '', mediaFilter: { query: '', stage: '', country: '', provider: '' }, docSchoolId: '',
     modal: null, mobileMore: false, schoolFilter: { query: '', stage: '', paid: '' }, schoolSort: 'alpha', eventSort: 'date',
     schoolPage: 0, eventPage: 0, paymentPage: 0, docPage: 0, reportPage: 0,
   };
@@ -407,7 +407,7 @@
       const isSelected = state.selectedDate === date;
       const shower = isShowerDay(date);
 
-      const MAX_CHIPS = 3;
+      const MAX_CHIPS = 2;
       const chips = events.slice(0, MAX_CHIPS).map((ev) => {
         const isActivity = ev.simpleEvent || ev.type === 'activity';
         const label = ev.simpleEvent ? ev.title : (schoolFor(ev)?.name || t(ev.type || 'lecture'));
@@ -415,8 +415,13 @@
         return `<div class="gcal-chip ${isActivity ? 'chip-activity' : 'chip-lecture'}">${timeStr}<span class="gcal-chip-label">${esc(label)}</span></div>`;
       }).join('');
       const overflow = events.length > MAX_CHIPS
-        ? `<div class="gcal-chip chip-more">+${events.length - MAX_CHIPS} ${data.settings.lang === 'ar' ? 'أكثر' : 'more'}</div>`
+        ? `<div class="gcal-chip chip-more">+${events.length - MAX_CHIPS}</div>`
         : '';
+      /* Dots for very small screens (shown via CSS when chips are hidden) */
+      const dots = events.slice(0, 5).map((ev) => {
+        const isActivity = ev.simpleEvent || ev.type === 'activity';
+        return `<span class="gcal-dot${isActivity ? ' dot-activity' : ''}"></span>`;
+      }).join('');
       const showerDot = shower
         ? `<span class="gcal-shower-dot" title="${esc(t('shower'))}">💦</span>`
         : '';
@@ -429,6 +434,7 @@
           ${showerDot}
         </div>
         <div class="gcal-chips">${chips}${overflow}</div>
+        ${events.length ? `<div class="gcal-cell-dots">${dots}</div>` : ''}
       </button>`;
     }
 
@@ -572,24 +578,52 @@
 
   function documentsPage() {
     const allDocs = data.events.flatMap((event) => docsFor(event).map((doc) => ({ event, doc })));
-    const filter = typeof state.docFilter === 'string' ? { query: '', type: state.docFilter } : state.docFilter;
-    const docs = allDocs.filter(({ event, doc }) => (!filter.type || doc.type === filter.type) && (!filter.country || (schoolFor(event)?.country || schoolFor(event)?.town || '') === filter.country) && (!filter.query || (schoolFor(event)?.name || '').toLowerCase().includes(filter.query.toLowerCase())));
     const counts = { quote: 0, invoice: 0, receipt: 0, workOrder: 0, other: 0 };
     allDocs.forEach(({ doc }) => { counts[doc.type] = (counts[doc.type] || 0) + 1; });
-    /* Group filtered docs by school */
+
+    /* ── Detail view: a single school's documents ── */
+    if (state.docSchoolId) {
+      const selectedSchool = data.schools.find((s) => s.id === state.docSchoolId);
+      const schoolDocs = allDocs.filter(({ event }) => {
+        const s = schoolFor(event);
+        return (s?.id || '__none__') === state.docSchoolId;
+      });
+      const locality = selectedSchool ? (selectedSchool.country || selectedSchool.town || '—') : '—';
+      const docCounts = { quote: 0, invoice: 0, receipt: 0, workOrder: 0, other: 0 };
+      schoolDocs.forEach(({ doc }) => { docCounts[doc.type] = (docCounts[doc.type] || 0) + 1; });
+      return `<div class="page-head media-detail-head"><div><button class="back-link" data-action="close-doc-school">← ${esc(t('documents'))}</button><p class="eyebrow">🏫 ${esc(locality)}</p><h1>${esc(selectedSchool?.name || '—')}</h1><p class="page-subtitle">${schoolDocs.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-document">＋ ${esc(t('addDocument'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('total'), String(schoolDocs.length))}${metric(t('quote'), String(docCounts.quote || 0))}${metric(t('invoice'), String(docCounts.invoice || 0))}${metric(t('workOrder'), String(docCounts.workOrder || 0))}</section><p class="help" style="margin:0 0 12px">${esc(t('uploadNames'))}</p><section class="card card-pad documents-list">${schoolDocs.length ? schoolDocs.map(documentRow).join('') : empty('▧', t('noItems'), `<button class="btn compact" data-action="open-document">＋ ${esc(t('addDocument'))}</button>`)}</section>`;
+    }
+
+    /* ── Folder list view: one card per school ── */
+    const filter = typeof state.docFilter === 'string' ? { query: '', type: state.docFilter } : state.docFilter;
+    /* Build school groups from all docs (unfiltered by type for folder view) */
     const schoolGroups = new Map();
-    docs.forEach(({ event, doc }) => {
+    allDocs.forEach(({ event, doc }) => {
       const school = schoolFor(event);
       const schoolId = school?.id || '__none__';
-      if (!schoolGroups.has(schoolId)) schoolGroups.set(schoolId, { school, items: [] });
+      if (!schoolGroups.has(schoolId)) schoolGroups.set(schoolId, { school, items: [], counts: { quote: 0, invoice: 0, receipt: 0, workOrder: 0, other: 0 } });
       schoolGroups.get(schoolId).items.push({ event, doc });
+      const sc = schoolGroups.get(schoolId).counts;
+      sc[doc.type] = (sc[doc.type] || 0) + 1;
     });
-    const groupedHtml = [...schoolGroups.values()].map(({ school, items }) => {
+    /* Apply search/country filter to school groups */
+    const filteredGroups = [...schoolGroups.values()].filter(({ school }) =>
+      (!filter.query || (school?.name || '').toLowerCase().includes(filter.query.toLowerCase())) &&
+      (!filter.country || (school?.country || school?.town || '') === filter.country)
+    );
+    const foldersHtml = filteredGroups.map(({ school, items, counts: sc }) => {
       const loc = school ? esc(school.country || school.town || '—') : '—';
-      const header = school ? `🏫 ${esc(school.name)} · 📍 ${loc}` : '—';
-      return `<div class="school-doc-group"><div class="school-doc-group-header">${header} <span class="tag mini">${items.length}</span></div><div class="documents-list">${items.map(documentRow).join('')}</div></div>`;
+      const schoolId = school?.id || '__none__';
+      const metaParts = [
+        sc.quote ? `${sc.quote} ${esc(t('quote'))}` : '',
+        sc.invoice ? `${sc.invoice} ${esc(t('invoice'))}` : '',
+        sc.workOrder ? `${sc.workOrder} ${esc(t('workOrder'))}` : '',
+        sc.receipt ? `${sc.receipt} ${esc(t('receipt'))}` : '',
+        sc.other ? `${sc.other} ${esc(t('otherDocument'))}` : ''
+      ].filter(Boolean).join(' · ') || `${items.length} ${esc(t('total'))}`;
+      return `<button class="lecture-folder-card" data-action="open-doc-school" data-school-id="${esc(schoolId)}"><span class="folder-icon" aria-hidden="true">▧</span><span class="folder-copy"><span class="folder-title">${esc(school?.name || '—')}</span><span class="folder-sub">📍 ${loc}</span><span class="folder-meta">${metaParts}</span></span><span class="folder-open">${items.length} ${esc(t('total'))} ←</span></button>`;
     }).join('');
-    return `<div class="page-head"><div><h1>${esc(t('documents'))} 📁</h1><p class="page-subtitle">${allDocs.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-document">＋ ${esc(t('addDocument'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('total'), String(allDocs.length))}${metric(t('quote'), String(counts.quote || 0))}${metric(t('invoice'), String(counts.invoice || 0))}${metric(t('workOrder'), String(counts.workOrder || 0))}</section><form class="filter-bar card" data-form="document-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><div class="field filter-short"><label>${esc(t('documentType'))}</label><select name="type"><option value="">${esc(t('all'))}</option>${['quote','invoice','receipt','workOrder','other'].map((type) => option(type, t(type === 'other' ? 'otherDocument' : type), filter.type)).join('')}</select></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><p class="help" style="margin:0 0 12px">${esc(t('uploadNames'))}</p>${docs.length ? groupedHtml : `<section class="card card-pad documents-list">${empty('▧', t('noItems'), `<button class="btn compact" data-action="open-document">＋ ${esc(t('addDocument'))}</button>`)}</section>`}`;
+    return `<div class="page-head"><div><h1>${esc(t('documents'))} 📁</h1><p class="page-subtitle">${allDocs.length} ${esc(t('total'))}</p></div><div class="head-actions"><button class="btn" data-action="open-document">＋ ${esc(t('addDocument'))}</button></div></div><section class="metrics" style="margin-bottom:18px">${metric(t('total'), String(allDocs.length))}${metric(t('quote'), String(counts.quote || 0))}${metric(t('invoice'), String(counts.invoice || 0))}${metric(t('workOrder'), String(counts.workOrder || 0))}</section><form class="filter-bar card" data-form="document-filter"><div class="field"><label>${esc(t('schoolName'))}</label><input name="query" value="${esc(filter.query)}" placeholder="${esc(t('search'))}"></div><div class="field"><label>${esc(t('country'))}</label><input name="country" value="${esc(filter.country)}" placeholder="${esc(t('country'))}"></div><button class="btn secondary" type="submit">${esc(t('filters'))}</button></form><section class="lecture-folders">${filteredGroups.length ? foldersHtml : empty('▧', t('noItems'), `<button class="btn compact" data-action="open-document">＋ ${esc(t('addDocument'))}</button>`)}</section>`;
   }
 
   function documentRow({ event, doc }) {
@@ -728,7 +762,7 @@
 
   function commit(message) { save(); render(); if (message) notify(message); }
   function closeModal() { state.modal = null; sync.renderLater = false; render(); }
-  function navigate(view) { if (view === 'media') state.mediaEventId = ''; state.view = view; state.mobileMore = false; render(); window.scrollTo(0, 0); }
+  function navigate(view) { if (view === 'media') state.mediaEventId = ''; if (view === 'documents') state.docSchoolId = ''; state.view = view; state.mobileMore = false; render(); window.scrollTo(0, 0); }
   function findEvent(eventId) { return data.events.find((item) => item.id === eventId); }
   function findTask(date, taskId) { return tasksFor(date).find((task) => task.id === taskId); }
 
@@ -783,6 +817,8 @@
     }
     if (action === 'open-media-folder') { state.mediaEventId = button.dataset.eventId || ''; render(); return; }
     if (action === 'close-media-folder') { state.mediaEventId = ''; render(); return; }
+    if (action === 'open-doc-school') { state.docSchoolId = button.dataset.schoolId || ''; render(); window.scrollTo(0, 0); return; }
+    if (action === 'close-doc-school') { state.docSchoolId = ''; render(); window.scrollTo(0, 0); return; }
     if (action === 'choose-event-media') { $('#media-files')?.click(); return; }
     if (action === 'choose-import') { $('#import-file')?.click(); return; }
     if (action === 'export-data') { exportData(); return; }
@@ -869,7 +905,7 @@
     if (type === 'event-filter') { state.eventFilter = { query: value('query'), country: value('country'), stage: value('stage'), paid: value('paidState'), provider: value('provider') }; state.eventPage = 0; render(); return; }
     if (type === 'school-filter') { state.schoolFilter = { query: value('query'), stage: value('stage'), paid: value('paid'), country: value('country') }; state.schoolPage = 0; render(); return; }
     if (type === 'payment-filter') { state.paymentFilter = { query: value('query'), country: value('country'), state: value('state') }; state.paymentPage = 0; render(); return; }
-    if (type === 'document-filter') { state.docFilter = { query: value('query'), country: value('country'), type: value('type') }; state.docPage = 0; render(); return; }
+    if (type === 'document-filter') { state.docFilter = { query: value('query'), country: value('country'), type: '' }; state.docPage = 0; render(); return; }
     if (type === 'media-filter') { state.mediaFilter = { query: value('query'), country: value('country'), stage: value('stage'), provider: value('provider') }; render(); return; }
     if (type === 'report-filter') { state.reportFilter = { year: value('year'), month: value('month').padStart(2, '0'), date: value('date'), paid: value('paid') }; state.reportPage = 0; render(); return; }
     if (type === 'confirm') { processConfirmation(form.dataset.kind, form.dataset.id, form.dataset.eventId); return; }
