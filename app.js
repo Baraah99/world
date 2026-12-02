@@ -229,11 +229,11 @@
       `;
   }
 
-  function activityParts(event) {
+  function activityParts(event, withDate = true) {
     const school = schoolFor(event);
     const place = school?.country || school?.town || '—';
     return {
-      title: `${esc(typeLabel(event.type))} — 🏫 ${esc(school?.name || '—')} · ${esc(shortDate(event.date))}`,
+      title: `${esc(typeLabel(event.type))} — 🏫 ${esc(school?.name || '—')}${withDate ? ` · ${esc(shortDate(event.date))}` : ''}`,
       meta: `<span>📍 ${esc(place)}</span><span>📚 ${esc(t(event.stage || 'elementary'))}</span><span>📋 ${esc(typeLabel(event.type))} ×${esc(String(event.quantity || 1))}</span>`,
     };
   }
@@ -261,7 +261,7 @@
       <div class="page-head"><div><h1>${esc(t('routine'))} 📆</h1></div><div class="head-actions"><button class="btn" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button></div></div>
       <div class="date-pager daily-date-pager"><button class="day-arrow" data-action="day-shift" data-step="-1" aria-label="${esc(t('prev'))}">→</button><div><h2>⏱️ ${esc(t('today'))}</h2><p class="page-subtitle">${esc(dateLong(date))}</p></div><button class="day-arrow" data-action="day-shift" data-step="1" aria-label="${esc(t('next'))}">←</button></div>
       <section class="daily-three">
-        <div class="card card-pad"><div class="section-title"><h2>${esc(t('routine'))}</h2><span class="tag">⏱️</span></div><div class="daily-schedule">${dayEvents.length ? dayEvents.map((event) => { const school = schoolFor(event); return `<div class="daily-schedule-item"><span class="daily-dot">•</span><span class="daily-time">${esc(event.time || '—')}</span><div><span>${event.simpleEvent ? esc(eventName(event)) : activityParts(event).title}</span>${event.simpleEvent ? '' : `<div class="activity-meta">${activityParts(event).meta}</div>`}</div></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></div>
+        <div class="card card-pad"><div class="section-title"><h2>${esc(t('routine'))}</h2><span class="tag">⏱️</span></div><div class="daily-schedule">${dayEvents.length ? dayEvents.map((event) => { const school = schoolFor(event); return `<div class="daily-schedule-item"><span class="daily-dot">•</span><span class="daily-time">${esc(event.time || '—')}</span><div><span>${event.simpleEvent ? esc(eventName(event)) : activityParts(event, false).title}</span>${event.simpleEvent ? '' : `<div class="activity-meta">${activityParts(event).meta}</div>`}</div></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('quickActions'))}</h2></div><div class="action-row"><button class="btn" data-action="open-event" data-date="${date}">${esc(t('quickAddLecture'))}</button><button class="btn secondary" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button><button class="btn secondary" data-action="toggle-shower" data-date="${date}">${esc(showerToday ? t('postponeShower') : t('markShower'))} 💦</button></div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('dailyNotes'))}</h2></div><form data-form="notes" data-date="${date}"><textarea name="notes" placeholder="${esc(t('notes'))}">${esc(data.notes[date] || '')}</textarea><div class="form-actions"><button class="btn" type="submit">${esc(t('saveNotes'))}</button></div></form></div>
       </section>`;
@@ -346,7 +346,7 @@
 
   function phoneValue(number) {
     if (!number) return '—';
-    return `<span class="phone-value" dir="ltr">${esc(number)}</span><a class="contact-btn" dir="ltr" href="tel:${esc(number)}" aria-label="${esc(t('call'))}">📞</a><a class="contact-btn wa" href="https://wa.me/${esc(waNumber(number))}" target="_blank" rel="noopener" aria-label="واتساب">💬</a>`;
+    return `<span class="phone-value" dir="ltr">${esc(number)}</span><span class="contact-actions"><a class="btn compact secondary contact-link" dir="ltr" href="tel:${esc(number)}">📞 ${esc(t('call'))}</a><a class="btn compact secondary contact-link wa" href="https://wa.me/${esc(waNumber(number))}" target="_blank" rel="noopener">💬 واتساب</a></span>`;
   }
 
   function schoolCard(school) {
@@ -358,7 +358,7 @@
     const place = school.country || school.town || '—';
     const field = (label, value) => `<div><b>${esc(label)}</b><div class="school-value">${value}</div></div>`;
     const text = (value) => esc(value || '—');
-    return `<article class="event-card card school-card"><div class="event-head"><div><div class="event-title">🏫 ${esc(school.name)}</div><div class="event-details"><span>📍 ${text(place)}</span> · <span>📚 ${esc(t(latest?.stage || 'elementary'))}</span> · <span>📋 ${esc(typeLabel(latest?.type))}</span></div></div>${events.length ? `<span class="tag ${paid ? 'green' : 'yellow'}">${paid ? '✓ ' + esc(t('paid')) : esc(t('unpaid'))}</span>` : ''}</div><div class="event-summary"><span class="tag">${events.length} ${esc(t('eventCount'))}</span><span class="tag yellow">${esc(providerLabel(latest?.provider || 'national'))}</span></div><div class="school-info">${field(t('contact'), text(school.contact))}${field(t('phone'), phoneValue(school.phone))}${field(t('teacher'), text(school.teacher))}${field(t('teacherPhone'), phoneValue(school.teacherPhone))}${field(t('address'), text(school.address))}${field(t('notes'), text(school.notes))}</div><div class="event-footer"><strong class="event-amount">${esc(money(amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${mapUrl ? `<a class="btn compact secondary" href="${esc(mapUrl)}" target="_blank" rel="noopener">⌖ ${esc(t('openMap'))}</a>` : ''}<button class="btn compact secondary" data-action="open-school" data-id="${school.id}">✎ ${esc(t('edit'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="school" data-id="${school.id}">× ${esc(t('delete'))}</button></div></div></article>`;
+    return `<article class="event-card card school-card"><div class="event-head"><div><div class="event-title">🏫 ${esc(school.name)}</div>${latest ? `<div class="school-kind">${esc(typeLabel(latest.type))} ×${esc(String(latest.quantity || 1))}</div>` : ''}<div class="event-details"><span>📍 ${text(place)}</span> · <span>📚 ${esc(t(latest?.stage || 'elementary'))}</span></div></div>${events.length ? `<span class="tag ${paid ? 'green' : 'yellow'}">${paid ? '✓ ' + esc(t('paid')) : esc(t('unpaid'))}</span>` : ''}</div><div class="event-summary"><span class="tag">${events.length} ${esc(t('eventCount'))}</span><span class="tag yellow">${esc(providerLabel(latest?.provider || 'national'))}</span></div><div class="school-info">${field(t('contact'), text(school.contact))}${field(t('phone'), phoneValue(school.phone))}${field(t('teacher'), text(school.teacher))}${field(t('teacherPhone'), phoneValue(school.teacherPhone))}${field(t('address'), text(school.address))}${field(t('notes'), text(school.notes))}</div><div class="event-footer"><strong class="event-amount">${esc(money(amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${mapUrl ? `<a class="btn compact secondary" href="${esc(mapUrl)}" target="_blank" rel="noopener">⌖ ${esc(t('openMap'))}</a>` : ''}<button class="btn compact secondary" data-action="open-school" data-id="${school.id}">✎ ${esc(t('edit'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="school" data-id="${school.id}">× ${esc(t('delete'))}</button></div></div></article>`;
   }
 
   function eventsPage() {
