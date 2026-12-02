@@ -219,7 +219,7 @@
         </div>
         <div class="card card-pad home-upcoming">
           <div class="section-title"><h2>${esc(t('upcoming'))}</h2><button class="btn compact secondary" data-action="navigate" data-view="events">${esc(t('viewAll'))}</button></div>
-          <div class="documents-list">${upcoming.length ? upcoming.map(paymentRow).join('') : empty('📅', t('noEvents'), `<button class="btn compact" data-action="open-event">${esc(t('newEvent'))}</button>`)}</div>
+          <div class="documents-list">${upcoming.length ? upcoming.map(upcomingRow).join('') : empty('📅', t('noEvents'), `<button class="btn compact" data-action="open-event">${esc(t('newEvent'))}</button>`)}</div>
         </div>
       </section>
       <section class="grid-2">
@@ -227,6 +227,20 @@
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('quickActions'))}</h2></div><div class="action-row"><button class="btn" data-action="open-event">${esc(t('quickAddLecture'))}</button><button class="btn secondary" data-action="open-simple-event">${esc(t('quickAddEvent'))}</button></div><div class="eyes-inline"><div><h3>${esc(t('eyeQuestion'))}</h3><p class="page-subtitle">${feeling === 'happy' ? esc(t('eyesHappyReaction')) : feeling === 'tired' ? esc(t('eyesTiredReaction')) : ''}</p></div><div class="eye-reaction-actions"><button class="eye-reaction ${feeling === 'happy' ? 'active' : ''}" data-action="set-eye" data-value="happy" aria-label="${esc(t('eyesHappyReaction'))}">😍</button><button class="eye-reaction ${feeling === 'tired' ? 'active' : ''}" data-action="set-eye" data-value="tired" aria-label="${esc(t('eyesTiredReaction'))}">🥲</button></div></div></div>
       </section>
       `;
+  }
+
+  function activityParts(event) {
+    const school = schoolFor(event);
+    const place = school?.country || school?.town || '—';
+    return {
+      title: `${esc(typeLabel(event.type))} — 🏫 ${esc(school?.name || '—')} · ${esc(shortDate(event.date))}`,
+      meta: `<span>📍 ${esc(place)}</span><span>📚 ${esc(t(event.stage || 'elementary'))}</span><span>📋 ${esc(typeLabel(event.type))} ×${esc(String(event.quantity || 1))}</span>`,
+    };
+  }
+
+  function upcomingRow(event) {
+    const part = activityParts(event);
+    return `<div class="activity-row"><div class="activity-title">${part.title}</div><div class="activity-meta">${part.meta}</div></div>`;
   }
 
   function timelineMarkup(event) {
@@ -247,7 +261,7 @@
       <div class="page-head"><div><h1>${esc(t('routine'))} 📆</h1></div><div class="head-actions"><button class="btn" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button></div></div>
       <div class="date-pager daily-date-pager"><button class="day-arrow" data-action="day-shift" data-step="-1" aria-label="${esc(t('prev'))}">→</button><div><h2>⏱️ ${esc(t('today'))}</h2><p class="page-subtitle">${esc(dateLong(date))}</p></div><button class="day-arrow" data-action="day-shift" data-step="1" aria-label="${esc(t('next'))}">←</button></div>
       <section class="daily-three">
-        <div class="card card-pad"><div class="section-title"><h2>${esc(t('routine'))}</h2><span class="tag">⏱️</span></div><div class="daily-schedule">${dayEvents.length ? dayEvents.map((event) => { const school = schoolFor(event); return `<div class="daily-schedule-item"><span class="daily-dot">•</span><span class="daily-time">${esc(event.time || '—')}</span><div><span>${esc(eventName(event))}</span>${event.simpleEvent ? '' : `<div class="timeline-meta">${school ? `<span>🏫 ${esc(school.name)}</span>` : ''}${school?.country || school?.town ? `<span>📍 ${esc(school.country || school.town)}</span>` : ''}<span>📚 ${esc(t(event.stage || 'elementary'))}</span><span>📋 ${esc(typeLabel(event.type))}</span></div>`}</div></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></div>
+        <div class="card card-pad"><div class="section-title"><h2>${esc(t('routine'))}</h2><span class="tag">⏱️</span></div><div class="daily-schedule">${dayEvents.length ? dayEvents.map((event) => { const school = schoolFor(event); return `<div class="daily-schedule-item"><span class="daily-dot">•</span><span class="daily-time">${esc(event.time || '—')}</span><div><span>${event.simpleEvent ? esc(eventName(event)) : activityParts(event).title}</span>${event.simpleEvent ? '' : `<div class="activity-meta">${activityParts(event).meta}</div>`}</div></div>`; }).join('') : `<p class="page-subtitle">${esc(t('noEvents'))}</p>`}</div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('quickActions'))}</h2></div><div class="action-row"><button class="btn" data-action="open-event" data-date="${date}">${esc(t('quickAddLecture'))}</button><button class="btn secondary" data-action="open-simple-event" data-date="${date}">${esc(t('newSimpleEvent'))}</button><button class="btn secondary" data-action="toggle-shower" data-date="${date}">${esc(showerToday ? t('postponeShower') : t('markShower'))} 💦</button></div></div>
         <div class="card card-pad"><div class="section-title"><h2>${esc(t('dailyNotes'))}</h2></div><form data-form="notes" data-date="${date}"><textarea name="notes" placeholder="${esc(t('notes'))}">${esc(data.notes[date] || '')}</textarea><div class="form-actions"><button class="btn" type="submit">${esc(t('saveNotes'))}</button></div></form></div>
       </section>`;
@@ -332,7 +346,7 @@
 
   function phoneValue(number) {
     if (!number) return '—';
-    return `<span class="phone-value" dir="ltr">${esc(number)}</span><details class="contact-menu"><summary aria-label="${esc(t('call'))}">☎</summary><div class="contact-pop"><a dir="ltr" href="tel:${esc(number)}">📞 ${esc(t('call'))}</a><a href="https://wa.me/${esc(waNumber(number))}" target="_blank" rel="noopener">💬 رسالة واتساب</a></div></details>`;
+    return `<span class="phone-value" dir="ltr">${esc(number)}</span><a class="contact-btn" dir="ltr" href="tel:${esc(number)}" aria-label="${esc(t('call'))}">📞</a><a class="contact-btn wa" href="https://wa.me/${esc(waNumber(number))}" target="_blank" rel="noopener" aria-label="واتساب">💬</a>`;
   }
 
   function schoolCard(school) {
@@ -362,7 +376,7 @@
   function eventCard(event) {
     const school = schoolFor(event);
     const schoolCount = data.events.filter((item) => item.schoolId === event.schoolId && !item.simpleEvent && item.status !== 'canceled').length;
-    return `<article class="event-card card"><div class="event-head"><div><div class="event-title">${esc(eventName(event))}</div><div class="event-details">${esc(school?.name || '—')} · ${esc(school?.country || school?.town || '—')} · ${schoolCount} ${esc(t('eventCount'))} · ${esc(shortDate(event.date))} · <span dir="ltr">${esc(event.time || '—')}</span></div></div>${paymentTag(event)}</div><div class="event-summary"><span class="tag">${esc(typeLabel(event.type))} ×${esc(event.quantity || 1)}</span><span class="tag">${esc(t(event.stage || 'elementary'))}</span><span class="tag yellow">${esc(providerLabel(event.provider))}</span></div><div class="event-footer"><strong class="event-amount">${esc(money(event.amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${school?.phone ? `<a class="btn compact secondary" dir="ltr" href="tel:${esc(school.phone)}">☎ ${esc(t('call'))}</a>` : ''}<button class="btn compact secondary" data-action="open-event" data-id="${event.id}">✎ ${esc(t('edit'))}</button><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="event" data-id="${event.id}">×</button></div></div></article>`;
+    return `<article class="event-card card"><div class="event-head"><div><div class="activity-title">${activityParts(event).title}</div><div class="activity-meta">${activityParts(event).meta}</div></div>${paymentTag(event)}</div><div class="event-summary"><span class="tag">${esc(typeLabel(event.type))} ×${esc(event.quantity || 1)}</span><span class="tag">${esc(t(event.stage || 'elementary'))}</span><span class="tag yellow">${esc(providerLabel(event.provider))}</span></div><div class="event-footer"><strong class="event-amount">${esc(money(event.amount))}</strong><div class="inline-actions"><button class="btn compact secondary" data-action="navigate" data-view="documents">▧ ${esc(t('documents'))}</button><button class="btn compact secondary" data-action="navigate" data-view="media">▣ ${esc(t('media'))}</button>${school?.phone ? `<a class="btn compact secondary" dir="ltr" href="tel:${esc(school.phone)}">☎ ${esc(t('call'))}</a>` : ''}<button class="btn compact secondary" data-action="open-event" data-id="${event.id}">✎ ${esc(t('edit'))}</button><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button><button class="btn compact danger" data-action="confirm-delete" data-kind="event" data-id="${event.id}">×</button></div></div></article>`;
   }
 
   function paymentsPage() {
@@ -379,7 +393,7 @@
 
   function paymentRow(event) {
     const school = schoolFor(event);
-    return `<div class="payment-row"><div><div class="document-name">${esc(school?.name || '—')}</div><div class="document-sub">${esc(eventName(event))} · ${esc(shortDate(event.date))}</div><div class="timeline-meta">${school?.country || school?.town ? `<span>📍 ${esc(school.country || school.town)}</span>` : ''}<span>📚 ${esc(t(event.stage || 'elementary'))}</span><span>📋 ${esc(typeLabel(event.type))}</span></div></div><strong class="event-amount">${esc(money(event.amount))}</strong><span class="${event.paid ? 'tag green' : 'tag yellow'}">${esc(event.paid ? t('paid') : t('unpaid'))}</span><span class="document-status">${esc(event.paidAt ? shortDate(event.paidAt) : '—')}</span><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button></div>`;
+    return `<div class="payment-row"><div><div class="activity-title">${activityParts(event).title}</div><div class="activity-meta">${activityParts(event).meta}</div></div><strong class="event-amount">${esc(money(event.amount))}</strong><span class="${event.paid ? 'tag green' : 'tag yellow'}">${esc(event.paid ? t('paid') : t('unpaid'))}</span><span class="document-status">${esc(event.paidAt ? shortDate(event.paidAt) : '—')}</span><button class="btn compact ${event.paid ? 'secondary' : 'tone-yellow'}" data-action="payment-toggle" data-id="${event.id}">${esc(event.paid ? t('markUnpaid') : t('markPaid'))}</button></div>`;
   }
 
   function documentsPage() {
